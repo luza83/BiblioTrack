@@ -4,6 +4,7 @@ using BiblioTrack.Models;
 using BiblioTrack.Models.Dto;
 using BiblioTrack.Utility;
 using Microsoft.EntityFrameworkCore;
+using System.Net;
 
 namespace BiblioTrack.Services
 {
@@ -172,7 +173,97 @@ namespace BiblioTrack.Services
                 throw new Exception(ex.Message);
             }
 
+        }
 
+        public async Task<ApiResponse> UpdateBookAsync(int bookId, BookUpdateDto bookUpdateDto)
+        {
+            var response = new ApiResponse();
+
+            if (bookUpdateDto == null || bookUpdateDto.BookId != bookId)
+            {
+                response.IsSuccess = false;
+                response.StatusCode = HttpStatusCode.BadRequest;
+                return response;
+            }
+
+            try
+            {
+                Book? existingBook = _db.Book.FirstOrDefault(u => u.BookId == bookId);
+
+                if (existingBook == null)
+                {
+                    response.IsSuccess = false;
+                    response.StatusCode = HttpStatusCode.NotFound;
+                    return response;
+                }
+
+                if (!string.IsNullOrWhiteSpace(bookUpdateDto.Title) &&
+                    existingBook.Title != bookUpdateDto.Title)
+                {
+                    existingBook.Title = bookUpdateDto.Title;
+                }
+
+                if (!string.IsNullOrWhiteSpace(bookUpdateDto.Author) &&
+                    existingBook.Author != bookUpdateDto.Author)
+                {
+                    existingBook.Author = bookUpdateDto.Author;
+                }
+
+                if (!string.IsNullOrWhiteSpace(bookUpdateDto.ISBN) &&
+                    existingBook.ISBN != bookUpdateDto.ISBN)
+                {
+                    existingBook.ISBN = bookUpdateDto.ISBN;
+                }
+
+                if (!string.IsNullOrWhiteSpace(bookUpdateDto.Publisher) &&
+                    existingBook.Publisher != bookUpdateDto.Publisher)
+                {
+                    existingBook.Publisher = bookUpdateDto.Publisher;
+                }
+
+                if (!string.IsNullOrWhiteSpace(bookUpdateDto.Category) &&
+                    existingBook.Category != bookUpdateDto.Category)
+                {
+                    existingBook.Category = bookUpdateDto.Category;
+                }
+
+                if (bookUpdateDto.CreatedAt != default &&
+                    existingBook.CreatedAt != bookUpdateDto.CreatedAt)
+                {
+                    existingBook.CreatedAt = bookUpdateDto.CreatedAt;
+                }
+
+                if (!string.IsNullOrEmpty(bookUpdateDto.ImageUrl) && 
+                    existingBook.ImageUrl != bookUpdateDto.ImageUrl)
+                {
+                    existingBook.ImageUrl = bookUpdateDto.ImageUrl;
+                }
+
+                if (!string.IsNullOrEmpty(bookUpdateDto.Description) && 
+                    existingBook.Description != bookUpdateDto.Description)
+                {
+                    existingBook.Description = bookUpdateDto.Description;
+                }
+
+                if (bookUpdateDto.NumPages > 0 && 
+                    bookUpdateDto.NumPages != existingBook.NumPages)
+                {
+                    existingBook.NumPages = bookUpdateDto.NumPages;
+                }
+
+                _db.Book.Update(existingBook);
+                await _db.SaveChangesAsync();
+
+                response.IsSuccess = true;
+                response.StatusCode = HttpStatusCode.NoContent;
+                return response;
+            }
+            catch (Exception ex)
+            {
+                response.IsSuccess = false;
+                response.ErrorMessages = [ex.ToString()];
+                return response;
+            }
         }
     }
 }

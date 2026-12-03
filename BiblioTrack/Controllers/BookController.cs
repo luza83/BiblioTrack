@@ -128,8 +128,9 @@ namespace BiblioTrack.Controllers
             {
                 _response.IsSuccess = false;
                 _response.StatusCode = HttpStatusCode.BadRequest;
-
+                return BadRequest(_response);
             }
+
             var isAdmin = User.IsInRole(SD.Role_Admin);
             if (!isAdmin)
             {
@@ -138,92 +139,14 @@ namespace BiblioTrack.Controllers
                 return BadRequest(_response);
             }
 
-            if (bookUpdateDto == null || bookUpdateDto.BookId != bookId)
+            var response = await _bookservice.UpdateBookAsync(bookId, bookUpdateDto);
+            
+            if (response.StatusCode == HttpStatusCode.NotFound)
             {
-                _response.IsSuccess = false;
-                _response.StatusCode = HttpStatusCode.BadRequest;
-                return BadRequest(_response);
+                return NotFound(response);
             }
 
-            try
-            {
-
-                Book? existingBook = _db.Book.FirstOrDefault(u => u.BookId == bookId);
-
-                if (existingBook == null)
-                {
-                    _response.IsSuccess = false;
-                    _response.StatusCode = HttpStatusCode.NotFound;
-                    return NotFound(_response);
-                }
-
-                if (!string.IsNullOrWhiteSpace(bookUpdateDto.Title) &&
-                    existingBook.Title != bookUpdateDto.Title)
-                {
-                    existingBook.Title = bookUpdateDto.Title;
-                }
-
-                if (!string.IsNullOrWhiteSpace(bookUpdateDto.Author) &&
-                    existingBook.Author != bookUpdateDto.Author)
-                {
-                    existingBook.Author = bookUpdateDto.Author;
-                }
-
-                if (!string.IsNullOrWhiteSpace(bookUpdateDto.ISBN) &&
-                    existingBook.ISBN != bookUpdateDto.ISBN)
-                {
-                    existingBook.ISBN = bookUpdateDto.ISBN;
-                }
-
-                if (!string.IsNullOrWhiteSpace(bookUpdateDto.Publisher) &&
-                    existingBook.Publisher != bookUpdateDto.Publisher)
-                {
-                    existingBook.Publisher = bookUpdateDto.Publisher;
-                }
-
-                if (!string.IsNullOrWhiteSpace(bookUpdateDto.Category) &&
-                    existingBook.Category != bookUpdateDto.Category)
-                {
-                    existingBook.Category = bookUpdateDto.Category;
-                }
-
-                if (bookUpdateDto.CreatedAt != default &&
-                    existingBook.CreatedAt != bookUpdateDto.CreatedAt)
-                {
-                    existingBook.CreatedAt = bookUpdateDto.CreatedAt;
-                }
-
-
-
-                if (!string.IsNullOrEmpty(bookUpdateDto.ImageUrl) && existingBook.ImageUrl != bookUpdateDto.ImageUrl)
-                {
-                    existingBook.ImageUrl = bookUpdateDto.ImageUrl;
-
-                }
-
-                if(!string.IsNullOrEmpty(bookUpdateDto.Description) && existingBook.Description != bookUpdateDto.Description)
-                {
-                    existingBook.Description = bookUpdateDto.Description;
-                }
-                if(bookUpdateDto.NumPages > 0 && bookUpdateDto.NumPages != existingBook.NumPages)
-                {
-                    existingBook.NumPages = bookUpdateDto.NumPages;
-                }
-
-                _db.Book.Update(existingBook);
-                await _db.SaveChangesAsync();
-                _response.IsSuccess = true;
-                _response.StatusCode = HttpStatusCode.NoContent;
-                return Ok(_response);
-            }
-            catch (Exception ex)
-            {
-                _response.IsSuccess = false;
-                _response.ErrorMessages
-                     = [ex.ToString()];
-            }
-
-            return BadRequest(_response);
+            return Ok(response);
         }
         [Authorize]
         [HttpDelete]
