@@ -265,5 +265,97 @@ namespace BiblioTrack.Services
                 return response;
             }
         }
+
+        public async Task<ApiResponse> DeleteBookAsync(int bookId)
+        {
+            var strategy = _db.Database.CreateExecutionStrategy();
+
+            return await strategy.ExecuteAsync(async () =>
+            {
+                using (var transaction = await _db.Database.BeginTransactionAsync())
+                {
+                    try
+                    {
+                        var existingBook = await _db.Book.FirstOrDefaultAsync(u => u.BookId == bookId);
+
+                        if (existingBook == null)
+                        {
+                            return new ApiResponse
+                            {
+                                IsSuccess = false,
+                                StatusCode = HttpStatusCode.NotFound,
+                                ErrorMessages = ["Book not found"]
+                            };
+                        }
+
+                        var activeBorrowings = await _db.BookCopy
+                            .Where(bc => bc.BookId == bookId)
+                            .Join(_db.Borrowings,
+                                bc => bc.CopyId,
+                                b => b.CopyId,
+                                (bc, b) => b)
+                            .Where(b => b.Status == "Borrowed" || b.Status == "Reserved")
+                            .AnyAsync();
+
+                        if (activeBorrowings)
+                        {
+                            await transaction.RollbackAsync();
+                            return new ApiResponse
+                            {
+                                IsSuccess = false,
+                                StatusCode = HttpStatusCode.BadRequest,
+                                ErrorMessages = ["Cannot delete book. There are active borrowings or reservations"]
+                            };
+                        }
+
+                        var bookCopyIds = await _db.BookCopy
+                            .Where(bc => bc.BookId == bookId)
+                            .Select(bc => bc.CopyId)
+                            .ToListAsync();
+
+                        if (bookCopyIds.Any())
+                        {
+                            var borrowingsToDelete = await _db.Borrowings
+                                .Where(b => bookCopyIds.Contains(b.CopyId))
+                                .ToListAsync();
+                            if(borrowingsToDelete.Count() > 0)
+                            {
+                                _db.Borrowings.RemoveRange(borrowingsToDelete);
+                                await _db.SaveChangesAsync();
+                            }
+                           
+
+                            var bookCopiesToDelete = await _db.BookCopy
+                                .Where(bc => bc.BookId == bookId)
+                                .ToListAsync();
+
+                            _db.BookCopy.RemoveRange(bookCopiesToDelete);
+                            await _db.SaveChangesAsync();
+                        }
+
+                        _db.Book.Remove(existingBook);
+                        await _db.SaveChangesAsync();
+
+                        await transaction.CommitAsync();
+
+                        return new ApiResponse
+                        {
+                            IsSuccess = true,
+                            StatusCode = HttpStatusCode.NoContent
+                        };
+                    }
+                    catch (Exception ex)
+                    {
+                        await transaction.RollbackAsync();
+                        return new ApiResponse
+                        {
+                            IsSuccess = false,
+                            StatusCode = HttpStatusCode.InternalServerError,
+                            ErrorMessages = [ex.ToString()]
+                        };
+                    }
+                }
+            });
+        }
     }
 }

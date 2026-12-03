@@ -10,5 +10,6 @@ namespace BiblioTrack.Services
         Task<PagedResponse<BorrowableBookDto>> GetBorrowableBooksAsync(GetBooksRequest getBooksRequest, string? userId = null);
         Task<BorrowableBookDto> GetBorrowableBookByIdAsync(int bookId, string? userId = null);
         Task<ApiResponse> UpdateBookAsync(int bookId, BookUpdateDto bookUpdateDto);
+        Task<ApiResponse> DeleteBookAsync(int bookId);
     }
 }

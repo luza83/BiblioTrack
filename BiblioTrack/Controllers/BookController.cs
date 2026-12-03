@@ -152,56 +152,41 @@ namespace BiblioTrack.Controllers
         [HttpDelete]
         public async Task<ActionResult<ApiResponse>> DeleteBook(int bookId)
         {
-            try
-            {
-                if (! ModelState.IsValid)
-                {
-                    _response.IsSuccess = false;
-                    return BadRequest(_response);
-
-                }
-                var isAdmin = User.IsInRole(SD.Role_Admin);
-                if (!isAdmin)
-                {
-                    _response.IsSuccess = false;
-                    _response.StatusCode = HttpStatusCode.Forbidden;
-                    return BadRequest(_response);
-                }
-
-                if (bookId == 0)
-                {
-                    _response.IsSuccess = false;
-                    _response.StatusCode = HttpStatusCode.BadRequest;
-                    return BadRequest(_response);
-                }
-
-                Book? existingBook = await _db.Book.FirstOrDefaultAsync(u => u.BookId == bookId);
-
-                if (existingBook == null)
-                {
-                    _response.IsSuccess = false;
-                    _response.StatusCode = HttpStatusCode.NotFound;
-                    return NotFound(_response);
-                }
-
-
-                _db.Book.Remove(existingBook);
-                await _db.SaveChangesAsync();
-
-                _response.StatusCode = HttpStatusCode.NoContent;
-                _response.IsSuccess = true;
-                return Ok(_response);
-
-
-            }
-            catch (Exception ex)
+            if (!ModelState.IsValid)
             {
                 _response.IsSuccess = false;
-                _response.ErrorMessages
-                     = [ex.ToString()];
+                _response.StatusCode = HttpStatusCode.BadRequest;
+                return BadRequest(_response);
             }
 
-            return BadRequest(_response);
+            var isAdmin = User.IsInRole(SD.Role_Admin);
+            if (!isAdmin)
+            {
+                _response.IsSuccess = false;
+                _response.StatusCode = HttpStatusCode.Forbidden;
+                return BadRequest(_response);
+            }
+
+            if (bookId == 0)
+            {
+                _response.IsSuccess = false;
+                _response.StatusCode = HttpStatusCode.BadRequest;
+                return BadRequest(_response);
+            }
+
+            var response = await _bookservice.DeleteBookAsync(bookId);
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return NotFound(response);
+            }
+
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                return Conflict(response);
+            }
+
+            return Ok(response);
         }
         
         [HttpGet("borrowable")]
@@ -306,6 +291,61 @@ namespace BiblioTrack.Controllers
             }
 
             return BadRequest(_response);
+        }
+
+        public async Task<ApiResponse> DeleteBookAsync(int bookId)
+        {
+            try
+            {
+                var existingBook = await _db.Book.FirstOrDefaultAsync(u => u.BookId == bookId);
+
+                if (existingBook == null)
+                {
+                    return new ApiResponse
+                    {
+                        IsSuccess = false,
+                        StatusCode = HttpStatusCode.NotFound,
+                        ErrorMessages = ["Book not found"]
+                    };
+                }
+
+                var activeBorrowings = await _db.BookCopy
+                    .Where(bc => bc.BookId == bookId)
+                    .Join(_db.Borrowings,
+                        bc => bc.CopyId,
+                        b => b.CopyId,
+                        (bc, b) => b)
+                    .Where(b => b.Status == "Borrowed" || b.Status == "Reserved")
+                    .AnyAsync();
+
+                if (activeBorrowings)
+                {
+                    return new ApiResponse
+                    {
+                        IsSuccess = false,
+                        StatusCode = HttpStatusCode.Conflict,
+                        ErrorMessages = ["Cannot delete book. There are active borrowings or reservations"]
+                    };
+                }
+
+                _db.Book.Remove(existingBook);
+                await _db.SaveChangesAsync();
+
+                return new ApiResponse
+                {
+                    IsSuccess = true,
+                    StatusCode = HttpStatusCode.NoContent
+                };
+            }
+            catch (Exception ex)
+            {
+                return new ApiResponse
+                {
+                    IsSuccess = false,
+                    StatusCode = HttpStatusCode.InternalServerError,
+                    ErrorMessages = [ex.ToString()]
+                };
+            }
         }
 
     }
