@@ -32,19 +32,39 @@ builder.Services
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders(); 
 builder.Services.AddControllers();
-var key = builder.Configuration.GetValue<string>("ApiSettings:Secret");
+
+var key = builder.Configuration["Jwt:Key"];
+
+if (string.IsNullOrWhiteSpace(key))
+{
+    throw new InvalidOperationException(
+        "JWT signing key is missing. Check Jwt:Key configuration."
+    );
+}
+
+if (Encoding.UTF8.GetByteCount(key) < 32)
+{
+    throw new InvalidOperationException(
+        "JWT signing key must be at least 32 bytes for HS256."
+    );
+}
+
 builder.Services.AddAuthentication(u =>
 {
     u.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
     u.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-}).AddJwtBearer(u =>
+})
+.AddJwtBearer(u =>
 {
-    u.RequireHttpsMetadata = false;
+    u.RequireHttpsMetadata = true;
     u.SaveToken = true;
+
     u.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+        IssuerSigningKey = new SymmetricSecurityKey(
+            Encoding.UTF8.GetBytes(key)
+        ),
         ValidateIssuer = false,
         ValidateAudience = false,
         ValidateLifetime = true
