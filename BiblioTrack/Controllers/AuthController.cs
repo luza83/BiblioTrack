@@ -22,7 +22,7 @@ namespace BiblioTrack.Controllers
 
         public AuthController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, IConfiguration configuration)
         {
-            secretKey = configuration.GetValue<string>("ApiSettings:Secret") ?? "";
+            secretKey = configuration.GetValue<string>("Jwt:Key") ?? "";
             _response = new ApiResponse();
             _userManager = userManager;
             _roleManager = roleManager;
